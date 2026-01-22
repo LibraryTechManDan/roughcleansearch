@@ -1,0 +1,77 @@
+# Run as Administrator
+
+Write-Host "Starting search history cleanup for Windows 11..."
+
+# Function to clear File Explorer search history
+function Clear-ExplorerSearchHistory {
+    Write-Host "Clearing File Explorer search history..."
+    $regPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\WordWheelQuery"
+    if (Test-Path $regPath) {
+        Remove-ItemProperty -Path $regPath -Name '*' -ErrorAction SilentlyContinue
+    }
+}
+
+# Function to clear Windows Search recent apps and search history
+function Clear-WindowsSearchHistory {
+    Write-Host "Clearing Windows Search history and recent apps..."
+    $regPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Search"
+    if (Test-Path $regPath) {
+        # Clear RecentApps
+        if (Get-ItemProperty -Path $regPath -Name 'RecentApps' -ErrorAction SilentlyContinue) {
+            Remove-ItemProperty -Path $regPath -Name 'RecentApps' -ErrorAction SilentlyContinue
+        }
+        # Disable Bing and Search History temporarily
+        Set-ItemProperty -Path $regPath -Name 'BingSearchEnabled' -Value 0 -ErrorAction SilentlyContinue
+        Set-ItemProperty -Path $regPath -Name 'SearchHistoryEnabled' -Value 0 -ErrorAction SilentlyContinue
+    }
+
+    # Remove Cortana LocalState search data (if exists)
+    $searchDataPath = "$env:LOCALAPPDATA\Packages\Microsoft.Windows.Cortana_cw5n1h2txyewy\LocalState"
+    if (Test-Path $searchDataPath) {
+        Write-Host "Deleting Cortana LocalState search data..."
+        Remove-Item -Path "$searchDataPath\*" -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+# Function to delete Windows Search index database to force rebuild
+function Clear-SearchIndex {
+    Write-Host "Stopping Windows Search service..."
+    Stop-Service -Name 'WSearch' -Force -ErrorAction SilentlyContinue
+
+    $indexDataPath = "$env:ProgramData\Microsoft\Search\Data\Applications\Windows"
+    if (Test-Path $indexDataPath) {
+        Write-Host "Deleting Windows Search index database..."
+        Remove-Item -Path "$indexDataPath\*" -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
+    Write-Host "Starting Windows Search service..."
+    Start-Service -Name 'WSearch' -ErrorAction SilentlyContinue
+}
+
+# Function to clear Recent Items and Jump Lists
+function Clear-RecentItems {
+    Write-Host "Clearing Recent Items and Jump Lists..."
+    $recentFolder = "$env:APPDATA\Microsoft\Windows\Recent"
+    $automaticDestinations = "$env:APPDATA\Microsoft\Windows\Recent\AutomaticDestinations"
+    $customDestinations = "$env:APPDATA\Microsoft\Windows\Recent\CustomDestinations"
+
+    Remove-Item -Path "$recentFolder\*" -Force -Recurse -ErrorAction SilentlyContinue
+    Remove-Item -Path "$automaticDestinations\*" -Force -Recurse -ErrorAction SilentlyContinue
+    Remove-Item -Path "$customDestinations\*" -Force -Recurse -ErrorAction SilentlyContinue
+}
+
+# Function to restart Explorer.exe
+function Restart-Explorer {
+    Write-Host "Restarting Explorer.exe..."
+    Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue
+    Start-Process explorer.exe
+}
+
+# Execution starts here
+Clear-ExplorerSearchHistory
+Clear-WindowsSearchHistory
+Clear-SearchIndex
+Clear-RecentItems
+Restart-Explorer
+
+Write-Host "Search history cleanup complete. :D"
